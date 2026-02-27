@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Airport Lounge Peak-Hour Predictor</title>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<style>
+:root{
+    --primary:#ff7a00;
+    --bg:#f4f6f9;
+    --card:#ffffff;
+    --text:#222;
+}
+
+.dark{
+    --bg:#1e1e1e;
+    --card:#2c2c2c;
+    --text:#ffffff;
+}
+
+body{
+    margin:0;
+    font-family:Segoe UI, sans-serif;
+    background:var(--bg);
+    color:var(--text);
+    transition:0.3s;
+}
+
+.container{
+    max-width:1100px;
+    margin:auto;
+    padding:20px;
+}
+
+header{
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+}
+
+h1{
+    color:var(--primary);
+}
+
+button{
+    background:var(--primary);
+    color:white;
+    border:none;
+    padding:8px 15px;
+    border-radius:6px;
+    cursor:pointer;
+    font-weight:600;
+}
+
+.card{
+    background:var(--card);
+    padding:20px;
+    margin-top:20px;
+    border-radius:12px;
+    box-shadow:0 6px 20px rgba(0,0,0,0.08);
+}
+
+input{
+    padding:6px;
+    margin:5px;
+}
+
+table{
+    width:100%;
+    border-collapse:collapse;
+    margin-top:10px;
+}
+
+th, td{
+    padding:10px;
+    text-align:center;
+    border-bottom:1px solid #ddd;
+}
+
+.high{color:red;font-weight:bold;}
+.medium{color:orange;font-weight:bold;}
+.low{color:green;font-weight:bold;}
+
+@media(max-width:768px){
+    table{font-size:12px;}
+}
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+<header>
+<h1>Airport Lounge Peak-Hour Predictor</h1>
+<button onclick="toggleMode()">🌗 Toggle Mode</button>
+</header>
+
+<div class="card">
+<h3>Add Flight Schedule</h3>
+<input type="time" id="flightTime">
+<input type="number" id="passengers" placeholder="Passengers">
+<button onclick="addFlight()">Add Flight</button>
+
+<table id="flightTable">
+<tr><th>Flight Time</th><th>Passengers</th></tr>
+</table>
+</div>
+
+<div class="card">
+<button onclick="generatePrediction()">Generate 6-Hour Forecast</button>
+
+<canvas id="crowdChart" height="100"></canvas>
+
+<table id="forecastTable">
+<tr>
+<th>Time</th>
+<th>Predicted Crowd</th>
+<th>Level</th>
+<th>Staff Required</th>
+<th>Food Units</th>
+</tr>
+</table>
+
+<div id="summary"></div>
+</div>
+
+</div>
+
+<script>
+
+let flights = [];
+let chart;
+
+function toggleMode(){
+    document.body.classList.toggle("dark");
+}
+
+function addFlight(){
+    const time = document.getElementById("flightTime").value;
+    const pax = parseInt(document.getElementById("passengers").value);
+
+    if(!time || !pax) return alert("Enter valid data");
+
+    flights.push({time, pax});
+
+    document.getElementById("flightTable").innerHTML +=
+        `<tr><td>${time}</td><td>${pax}</td></tr>`;
+}
+
+function generatePrediction(){
+
+    let now = new Date();
+    let table = document.getElementById("forecastTable");
+    table.innerHTML = `
+    <tr>
+    <th>Time</th><th>Predicted Crowd</th>
+    <th>Level</th><th>Staff</th><th>Food</th>
+    </tr>`;
+
+    let labels = [];
+    let dataPoints = [];
+
+    let total = 0;
+    let peak = 0;
+
+    for(let i=0;i<6;i++){
+
+        let hour = new Date(now.getTime()+i*3600000);
+        let hourStr = hour.getHours()+":00";
+
+        let flightImpact = 0;
+        flights.forEach(f=>{
+            if(parseInt(f.time.split(":")[0]) === hour.getHours()){
+                flightImpact += f.pax * 0.6;
+            }
+        });
+
+        let base = 50 + Math.sin(i)*20;
+        let crowd = Math.floor(base + flightImpact + Math.random()*20);
+
+        if(crowd < 20) crowd = 20;
+
+        total += crowd;
+        if(crowd > peak) peak = crowd;
+
+        let level, cls;
+        if(crowd>150){level="High";cls="high";}
+        else if(crowd>90){level="Medium";cls="medium";}
+        else{level="Low";cls="low";}
+
+        let staff = Math.ceil(crowd/30);
+        let food = crowd*2;
+
+        table.innerHTML += `
+        <tr>
+        <td>${hourStr}</td>
+        <td>${crowd}</td>
+        <td class="${cls}">${level}</td>
+        <td>${staff}</td>
+        <td>${food}</td>
+        </tr>`;
+
+        labels.push(hourStr);
+        dataPoints.push(crowd);
+    }
+
+    document.getElementById("summary").innerHTML = `
+    <br><strong>Peak Crowd:</strong> ${peak} passengers<br>
+    <strong>Average Crowd:</strong> ${Math.floor(total/6)} passengers<br>
+    <strong>Recommendation:</strong> ${
+        peak>150
+        ? "Deploy extra staff & increase food supply."
+        : "Standard staffing sufficient."
+    }`;
+
+    if(chart) chart.destroy();
+
+    chart = new Chart(document.getElementById("crowdChart"), {
+        type:'line',
+        data:{
+            labels:labels,
+            datasets:[{
+                label:'Predicted Crowd',
+                data:dataPoints,
+                borderColor:'#ff7a00',
+                backgroundColor:'rgba(255,122,0,0.2)',
+                fill:true,
+                tension:0.4
+            }]
+        },
+        options:{
+            responsive:true,
+            plugins:{legend:{display:true}}
+        }
+    });
+}
+
+</script>
+
+</body>
+</html>
